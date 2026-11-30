@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>女排點名系統（跨設備雲端同步版）</title>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --unlocked-bg: #27ae60;
+            --locked-bg: #7f8c8d;
+            --present: #2ecc71;
+            --leave-doc: #16a085;
+            --leave-nodoc: #d68910;
+            --sick: #e74c3c;
+            --late: #e67e22;
+            --slash: #5d6d7e;
+            --absent: #922b21;
+            --save-green: #27ae60;
+            --save-dirty: #e67e22;
+            --bg: #f4f6f9;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif;
+            background: var(--bg);
+            margin: 0;
+            padding: 12px;
+            padding-bottom: 85px;
+        }
+        h2 {
+            text-align: center;
+            color: #2c3e50;
+            margin: 0 0 10px 0;
+            font-size: 1.25rem;
+        }
+        .toolbar {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            border: none;
+            padding: 9px 13px;
+            border-radius: 6px;
+            font-size: 0.84rem;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.12);
+            transition: background 0.2s, transform 0.1s;
+        }
+        .btn-save {
+            background: var(--save-green);
+            font-size: 0.9rem;
+            padding: 9px 18px;
+        }
+        .btn-save.unsaved {
+            background: var(--save-dirty);
+            animation: pulse 1.4s infinite;
+        }
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(230, 126, 34, 0.6); }
+            70% { box-shadow: 0 0 0 8px rgba(230, 126, 34, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(230, 126, 34, 0); }
+        }
+        .btn-discard {
+            background: #95a5a6;
+            display: none;
+        }
+        .btn-discard.visible {
+            display: inline-block;
+        }
+        .btn-refresh { background: #16a085; }
+        .btn-lock-all { background: #34495e; }
+        .btn-export { background: #2980b9; }
+        .btn:active { transform: scale(0.97); }
+
+        .save-status-bar {
+            text-align: center;
+            font-size: 0.8rem;
+            margin-bottom: 10px;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            background: #eafaf1;
+            color: #1e8449;
+            border: 1px solid #a9dfbf;
+        }
+        .save-status-bar.unsaved {
+            background: #fef5e7;
+            color: #b9770e;
+            border: 1px solid #f5cba7;
+        }
+        .save-status-bar.offline {
+            background: #fdedec;
+            color: #922b21;
+            border: 1px solid #f5b7b1;
+        }
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 10px;
+            font-size: 0.78rem;
+            flex-wrap: wrap;
+        }
+        .legend span {
+            padding: 3px 8px;
+            border-radius: 4px;
+            color: white;
+            font-weight: bold;
+        }
+        .tip {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #555;
+            margin-bottom: 10px;
+            background: #e8f4fd;
+            padding: 6px 10px;
+            border-radius: 6px;
+            line-height: 1.45;
+        }
+        .table-container {
+            overflow-x: auto;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+            max-height: 70vh;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            white-space: nowrap;
+            font-size: 0.9rem;
+        }
+        th, td {
+            border: 1px solid #e0e0e0;
+            padding: 8px 6px;
+            text-align: center;
+        }
+        th {
+            background: var(--primary);
+            color: white;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        th.date-header {
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+            min-width: 96px;
+        }
+        th.date-header.locked {
+            background: var(--locked-bg);
+        }
+        th.date-header.unlocked {
+            background: var(--unlocked-bg);
+        }
+        .lock-badge {
+            display: block;
+            font-size: 0.72rem;
+            margin-top: 3px;
+            font-weight: normal;
+            opacity: 0.95;
+        }
+        .student-name {
+            position: sticky;
+            left: 0;
+            background: #f1f8ff;
+            font-weight: bold;
+            z-index: 5;
+            box-shadow: 2px 0 4px rgba(0,0,0,0.05);
+        }
+        th.student-name {
+            background: var(--primary);
+            z-index: 15;
+        }
+        .phone-cell a {
+            color: #2980b9;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .phone-cell a:hover {
+            text-decoration: underline;
+        }
+        .status-cell {
+            font-weight: bold;
+            user-select: none;
+            transition: background 0.15s;
+        }
+        .status-cell.cell-unlocked {
+            cursor: pointer;
+            background-color: #fcfffd;
+        }
+        .status-cell.cell-locked {
+            cursor: not-allowed;
+            background-color: #f5f5f5;
+            opacity: 0.85;
+        }
+        .status-cell.cell-dirty {
+            outline: 2px dashed #e67e22;
+            outline-offset: -2px;
+        }
+        .status-present { background-color: #eafaf1 !important; color: var(--present); }
+        .status-leave-doc { background-color: #e8f8f5 !important; color: var(--leave-doc); font-size: 0.78rem; }
+        .status-leave-nodoc { background-color: #fef9e7 !important; color: var(--leave-nodoc); font-size: 0.78rem; }
+        .status-sick { background-color: #fdedec !important; color: var(--sick); }
+        .status-late { background-color: #fdf2e9 !important; color: var(--late); }
+        .status-slash { background-color: #eaecee !important; color: var(--slash); }
+        .status-absent { background-color: #fadbd8 !important; color: var(--absent); }
+
+        .bottom-save-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #2c3e50;
+            color: white;
+            padding: 10px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.18);
+            z-index: 90;
+        }
+        .bottom-save-bar .bar-text {
+            font-size: 0.82rem;
+            line-height: 1.3;
+        }
+        .bottom-save-bar .bar-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 68px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(44, 62, 80, 0.94);
+            color: white;
+            padding: 10px 18px;
+            border-radius: 25px;
+            font-size: 0.85rem;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            z-index: 100;
+            white-space: nowrap;
+        }
+        #toast.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+    <h2>🏐 女排點名系統</h2>
+
+    <div class="tip">
+        💡 <b>跨設備協作步驟：</b>① 點擊頂部日期解鎖（變綠色 🔓）➔ ② 點擊格子點名 ➔ ③ <b>按「💾 儲存 / SAVE」上傳至雲端</b>，其他設備即會自動同步最新紀錄！
+    </div>
+
+    <div class="toolbar">
+        <button id="topSaveBtn" class="btn btn-save" onclick="saveAttendance()">💾 儲存 / SAVE</button>
+        <button id="discardBtn" class="btn btn-discard" onclick="discardChanges()">↩️ 取消更改</button>
+        <button class="btn btn-refresh" onclick="fetchLatestFromCloud(true)">🔄 讀取最新</button>
+        <button class="btn btn-lock-all" onclick="lockAllDates()">🔒 全部鎖定</button>
+        <button class="btn btn-export" onclick="exportCSV()">📥 匯出 Excel</button>
+    </div>
+
+    <div id="saveStatusBar" class="save-status-bar">
+        ⏳ 正在連線至雲端讀取最新點名紀錄...
+    </div>
+
+    <div class="legend">
+        <span style="background: var(--present);">✔ 出席</span>
+        <span style="background: var(--leave-doc);">請假(已交證明)</span>
+        <span style="background: var(--leave-nodoc);">請假(未交證明)</span>
+        <span style="background: var(--sick);">傷 病/傷</span>
+        <span style="background: var(--late);">遲 遲到</span>
+        <span style="background: var(--slash);">/</span>
+        <span style="background: var(--absent);">X</span>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr id="headerRow">
+                    <th>班別</th>
+                    <th>學號</th>
+                    <th class="student-name">姓名</th>
+                </tr>
+            </thead>
+            <tbody id="studentList"></tbody>
+        </table>
+    </div>
+
+    <div class="bottom-save-bar">
+        <div id="bottomBarText" class="bar-text">⏳ 正在連線雲端...</div>
+        <div class="bar-actions">
+            <button id="bottomSaveBtn" class="btn btn-save" onclick="saveAttendance()">💾 儲存 / SAVE</button>
+        </div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        // ★ 請將你的 Firebase Realtime Database 網址貼在下方雙引號內（與女籃共用同一個網址即可，資料會自動分開儲存）
+        const FIREBASE_DB_URL = "https://wyy-girls-volleyball-default-rtdb.firebaseio.com/";
+
+        const students = [
+            {"班別": "1A", "學號": "6", "學生姓名": "馮巧儀", "家長電話": "65316681"},
+            {"班別": "1A", "學號": "19", "學生姓名": "梁詩婷", "家長電話": "51258866"},
+            {"班別": "1A", "學號": "24", "學生姓名": "蔡奕芊", "家長電話": "96312327"},
+            {"班別": "1A", "學號": "33", "學生姓名": "卓夏", "家長電話": "63980388"},
+            {"班別": "1B", "學號": "6", "學生姓名": "趙梓妡", "家長電話": "66532616"},
+            {"班別": "1B", "學號": "18", "學生姓名": "彭嘉悦", "家長電話": "66552588"},
+            {"班別": "1C", "學號": "21", "學生姓名": "林詩涵", "家長電話": "52666926"},
+            {"班別": "1D", "學號": "28", "學生姓名": "甄子柔", "家長電話": "96391141"},
+            {"班別": "2A", "學號": "29", "學生姓名": "袁靖雅", "家長電話": "65037724"},
+            {"班別": "2B", "學號": "7", "學生姓名": "莊卓穎", "家長電話": "91068106"},
+            {"班別": "2C", "學號": "2", "學生姓名": "章曦文", "家長電話": "98099273"},
+            {"班別": "2C", "學號": "18", "學生姓名": "梁穎儀", "家長電話": "68462488"},
+            {"班別": "2D", "學號": "15", "學生姓名": "劉凱藍", "家長電話": "56148963"},
+            {"班別": "2D", "學號": "23", "學生姓名": "陸沛昕", "家長電話": "98469880"},
+            {"班別": "3A", "學號": "1", "學生姓名": "陳皓晴", "家長電話": "64349782"},
+            {"班別": "3A", "學號": "23", "學生姓名": "吳銘瑶", "家長電話": "53986289"},
+            {"班別": "3A", "學號": "25", "學生姓名": "余芯儀", "家長電話": "53749765"},
+            {"班別": "3C", "學號": "23", "學生姓名": "陸沛晴", "家長電話": "98469880"},
+            {"班別": "3D", "學號": "3", "學生姓名": "陳妍妍", "家長電話": "52077603"},
+            {"班別": "3D", "學號": "15", "學生姓名": "郭欣妍", "家長電話": "51004443"},
+            {"班別": "3D", "學號": "17", "學生姓名": "林美玲", "家長電話": "96804467"},
+            {"班別": "3D", "學號": "26", "學生姓名": "蘇心綽", "家長電話": "63818928"},
+            {"班別": "4A", "學號": "10", "學生姓名": "郭穎桐", "家長電話": "60840169"},
+            {"班別": "4B", "學號": "25", "學生姓名": "湯婧彤", "家長電話": "96667804"},
+            {"班別": "4C", "學號": "7", "學生姓名": "周芷翹", "家長電話": "63509733"},
+            {"班別": "4C", "學號": "13", "學生姓名": "林詩雅", "家長電話": "59887823"},
+            {"班別": "5A", "學號": "12", "學生姓名": "許凱斯", "家長電話": "54075399"},
+            {"班別": "5A", "學號": "15", "學生姓名": "林冰瞳", "家長電話": "66979449"},
+            {"班別": "5B", "學號": "14", "學生姓名": "李梓琪", "家長電話": "62391685"},
+            {"班別": "5B", "學號": "18", "學生姓名": "盧樂鍶", "家長電話": "94383312"},
+            {"班別": "5B", "學號": "23", "學生姓名": "文倩瑩", "家長電話": "63500738"},
+            {"班別": "5B", "學號": "27", "學生姓名": "蘇䔝楹", "家長電話": "66766866"},
+            {"班別": "6B", "學號": "15", "學生姓名": "李心怡", "家長電話": "67482351"},
+            {"班別": "6B", "學號": "20", "學生姓名": "謝瑞君", "家長電話": "51642621"},
+            {"班別": "6D", "學號": "6", "學生姓名": "植千瑜", "家長電話": "91951523"},
+            {"班別": "6D", "學號": "23", "學生姓名": "葉楚妍", "家長電話": "51478529"}
+        ];
+
+        const dates = ["09-14", "09-21", "10-05", "10-12", "10-21", "10-26", "11-16", "11-23", "11-30"];
+
+        const statusCycle = [
+            { text: "", class: "" },
+            { text: "✔", class: "status-present" },
+            { text: "請假(已交證明)", class: "status-leave-doc" },
+            { text: "請假(未交證明)", class: "status-leave-nodoc" },
+            { text: "傷", class: "status-sick" },
+            { text: "遲", class: "status-late" },
+            { text: "/", class: "status-slash" },
+            { text: "X", class: "status-absent" }
+        ];
+
+        const STORAGE_KEY_DATA = "vb_attendance_data_2627";
+        const STORAGE_KEY_LOCKS = "vb_attendance_locks_2627";
+        const STORAGE_KEY_LAST_SAVED = "vb_attendance_last_saved_2627";
+        const CLOUD_NODE = "volleyball_attendance_2627";
+
+        let savedData = {};
+        let draftData = {};
+        let lockedDates = dates.map(() => true);
+        let hasUnsavedChanges = false;
+        let lastSavedTime = "";
+        let eventSource = null;
+
+        try {
+            const rawData = localStorage.getItem(STORAGE_KEY_DATA);
+            if (rawData) {
+                savedData = JSON.parse(rawData);
+                draftData = JSON.parse(rawData);
+            }
+            const savedLocks = JSON.parse(localStorage.getItem(STORAGE_KEY_LOCKS) || "null");
+            if (Array.isArray(savedLocks) && savedLocks.length === dates.length) {
+                lockedDates = savedLocks;
+            }
+            lastSavedTime = localStorage.getItem(STORAGE_KEY_LAST_SAVED) || "";
+        } catch (e) {
+            console.warn("Storage unavailable:", e);
+        }
+
+        function getCloudBaseUrl() {
+            const raw = (FIREBASE_DB_URL || "").trim();
+            if (!raw) return "";
+            return raw.replace(/\/+$/, "") + "/" + CLOUD_NODE;
+        }
+
+        function formatNow() {
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, "0");
+            return pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+        }
+
+        window.addEventListener("beforeunload", function (e) {
+            if (hasUnsavedChanges) {
+                e.preventDefault();
+                e.returnValue = "您有尚未儲存的點名紀錄，確定要離開嗎？";
+                return e.returnValue;
+            }
+        });
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            toast.textContent = msg;
+            toast.classList.add("show");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+        }
+
+        function checkUnsavedChanges() {
+            const allKeys = new Set([...Object.keys(savedData), ...Object.keys(draftData)]);
+            for (const k of allKeys) {
+                if ((savedData[k] || 0) !== (draftData[k] || 0)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function updateSaveUI() {
+            hasUnsavedChanges = checkUnsavedChanges();
+            const topSaveBtn = document.getElementById("topSaveBtn");
+            const bottomSaveBtn = document.getElementById("bottomSaveBtn");
+            const discardBtn = document.getElementById("discardBtn");
+            const saveStatusBar = document.getElementById("saveStatusBar");
+            const bottomBarText = document.getElementById("bottomBarText");
+            const hasCloud = Boolean(getCloudBaseUrl());
+
+            if (hasUnsavedChanges) {
+                topSaveBtn.classList.add("unsaved");
+                bottomSaveBtn.classList.add("unsaved");
+                discardBtn.classList.add("visible");
+                saveStatusBar.classList.remove("offline");
+                saveStatusBar.classList.add("unsaved");
+                saveStatusBar.textContent = "⚠️ 尚有未儲存的點名更改，點名完結請按「💾 儲存 / SAVE」同步至雲端";
+                bottomBarText.innerHTML = "⚠️ <b>未儲存更改</b><br>完成後請按右側儲存";
+            } else {
+                topSaveBtn.classList.remove("unsaved");
+                bottomSaveBtn.classList.remove("unsaved");
+                discardBtn.classList.remove("visible");
+                saveStatusBar.classList.remove("unsaved");
+
+                if (!hasCloud) {
+                    saveStatusBar.classList.add("offline");
+                    saveStatusBar.textContent = "⚠️ 尚未在程式碼填入 FIREBASE_DB_URL（目前僅限本機儲存）";
+                    bottomBarText.innerHTML = "⚠️ <b>未連雲端</b><br>僅本機儲存";
+                } else {
+                    saveStatusBar.classList.remove("offline");
+                    const timeSuffix = lastSavedTime ? "（最新同步：" + lastSavedTime + "）" : "";
+                    saveStatusBar.textContent = "🟢 雲端已連線，所有設備同步中" + timeSuffix;
+                    bottomBarText.innerHTML = "🟢 <b>雲端已同步</b>" + (lastSavedTime ? "<br>" + lastSavedTime : "");
+                }
+            }
+        }
+
+        function saveLocalCache() {
+            try {
+                localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(savedData));
+                localStorage.setItem(STORAGE_KEY_LOCKS, JSON.stringify(lockedDates));
+                if (lastSavedTime) {
+                    localStorage.setItem(STORAGE_KEY_LAST_SAVED, lastSavedTime);
+                }
+            } catch (e) {
+                console.warn("Local cache failed:", e);
+            }
+        }
+
+        function applyCloudData(rawCloudObj) {
+            const cleaned = {};
+            if (rawCloudObj && typeof rawCloudObj === "object") {
+                for (const [k, v] of Object.entries(rawCloudObj)) {
+                    if (typeof v === "number" && v > 0 && v < statusCycle.length) {
+                        cleaned[k] = v;
+                    }
+                }
+            }
+
+            const dirtyKeys = new Set();
+            const allKeys = new Set([...Object.keys(savedData), ...Object.keys(draftData)]);
+            for (const k of allKeys) {
+                if ((savedData[k] || 0) !== (draftData[k] || 0)) {
+                    dirtyKeys.add(k);
+                }
+            }
+
+            savedData = cleaned;
+            const nextDraft = JSON.parse(JSON.stringify(cleaned));
+            for (const dk of dirtyKeys) {
+                if (draftData[dk]) {
+                    nextDraft[dk] = draftData[dk];
+                } else {
+                    delete nextDraft[dk];
+                }
+            }
+            draftData = nextDraft;
+            lastSavedTime = formatNow();
+            saveLocalCache();
+            renderTable();
+        }
+
+        async function saveAttendance() {
+            const baseUrl = getCloudBaseUrl();
+            const patchPayload = {};
+            const allKeys = new Set([...Object.keys(savedData), ...Object.keys(draftData)]);
+            for (const k of allKeys) {
+                const oldVal = savedData[k] || 0;
+                const newVal = draftData[k] || 0;
+                if (oldVal !== newVal) {
+                    patchPayload[k] = newVal === 0 ? null : newVal;
+                }
+            }
+
+            savedData = JSON.parse(JSON.stringify(draftData));
+            lockedDates = dates.map(() => true);
+            lastSavedTime = formatNow();
+            saveLocalCache();
+            renderTable();
+
+            if (!baseUrl) {
+                showToast("✅ 已儲存在本機（未設定雲端網址）");
+                return;
+            }
+
+            const saveStatusBar = document.getElementById("saveStatusBar");
+            saveStatusBar.classList.add("unsaved");
+            saveStatusBar.textContent = "🟡 正在上傳至雲端並同步給其他設備...";
+
+            try {
+                if (Object.keys(patchPayload).length > 0) {
+                    const res = await fetch(baseUrl + ".json", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(patchPayload)
+                    });
+                    if (!res.ok) throw new Error("HTTP " + res.status);
+                } else {
+                    await fetch(baseUrl + ".json", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(savedData)
+                    });
+                }
+                lastSavedTime = formatNow();
+                saveLocalCache();
+                updateSaveUI();
+                showToast("✅ 已儲存並同步至雲端，其他設備已可看到最新紀錄！");
+            } catch (e) {
+                saveStatusBar.classList.remove("unsaved");
+                saveStatusBar.classList.add("offline");
+                saveStatusBar.textContent = "❌ 雲端上傳失敗（請檢查網絡），紀錄已先儲存在本機";
+                showToast("⚠️ 雲端同步失敗，請檢查網絡連線");
+                console.error("Cloud save failed:", e);
+            }
+        }
+
+        async function fetchLatestFromCloud(manual = false) {
+            const baseUrl = getCloudBaseUrl();
+            if (!baseUrl) {
+                updateSaveUI();
+                return;
+            }
+
+            try {
+                const res = await fetch(baseUrl + ".json?t=" + Date.now(), { cache: "no-store" });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                const cloudData = await res.json();
+
+                if (cloudData === null && Object.keys(savedData).length > 0) {
+                    await fetch(baseUrl + ".json", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(savedData)
+                    });
+                } else {
+                    applyCloudData(cloudData);
+                }
+
+                if (manual) showToast("✅ 已從雲端載入最新紀錄");
+            } catch (err) {
+                const saveStatusBar = document.getElementById("saveStatusBar");
+                saveStatusBar.classList.add("offline");
+                saveStatusBar.textContent = "❌ 無法連線至雲端，目前顯示本機快取紀錄";
+                if (manual) showToast("❌ 連線失敗，請檢查網絡");
+                console.error("Fetch cloud failed:", err);
+            }
+        }
+
+        function startRealtimeStream() {
+            const baseUrl = getCloudBaseUrl();
+            if (!baseUrl || typeof EventSource === "undefined") return;
+
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            try {
+                eventSource = new EventSource(baseUrl + ".json");
+
+                eventSource.addEventListener("put", (e) => {
+                    try {
+                        const msg = JSON.parse(e.data);
+                        if (msg.path === "/") {
+                            applyCloudData(msg.data);
+                        } else {
+                            const key = msg.path.replace(/^\//, "");
+                            const nextObj = Object.assign({}, savedData);
+                            if (msg.data === null || msg.data === 0) {
+                                delete nextObj[key];
+                            } else if (typeof msg.data === "number") {
+                                nextObj[key] = msg.data;
+                            }
+                            applyCloudData(nextObj);
+                        }
+                    } catch (err) {
+                        console.warn("SSE put parse error:", err);
+                    }
+                });
+
+                eventSource.addEventListener("patch", (e) => {
+                    try {
+                        const msg = JSON.parse(e.data);
+                        if (msg.path === "/" && msg.data && typeof msg.data === "object") {
+                            const nextObj = Object.assign({}, savedData);
+                            for (const [k, v] of Object.entries(msg.data)) {
+                                if (v === null || v === 0) {
+                                    delete nextObj[k];
+                                } else if (typeof v === "number") {
+                                    nextObj[k] = v;
+                                }
+                            }
+                            applyCloudData(nextObj);
+                        }
+                    } catch (err) {
+                        console.warn("SSE patch parse error:", err);
+                    }
+                });
+            } catch (e) {
+                console.warn("EventSource unavailable:", e);
+            }
+        }
+
+        function discardChanges() {
+            if (!hasUnsavedChanges) return;
+            if (confirm("確定要取消尚未儲存的更改，還原至目前雲端已儲存的紀錄嗎？")) {
+                draftData = JSON.parse(JSON.stringify(savedData));
+                renderTable();
+                showToast("↩️ 已取消未儲存更改");
+            }
+        }
+
+        function renderTable() {
+            const headerRow = document.getElementById("headerRow");
+            headerRow.innerHTML = '<th>班別</th><th>學號</th><th class="student-name">姓名</th>';
+
+            dates.forEach((date, dIdx) => {
+                const th = document.createElement("th");
+                const isLocked = lockedDates[dIdx];
+                th.className = "date-header " + (isLocked ? "locked" : "unlocked");
+                th.innerHTML = date + '<span class="lock-badge">' + (isLocked ? "🔒 已鎖定" : "🔓 點名中") + '</span>';
+                th.onclick = () => toggleDateLock(dIdx);
+                headerRow.appendChild(th);
+            });
+
+            const phoneTh = document.createElement("th");
+            phoneTh.textContent = "家長電話";
+            headerRow.appendChild(phoneTh);
+
+            const tbody = document.getElementById("studentList");
+            tbody.innerHTML = "";
+
+            students.forEach((student, sIdx) => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = '<td>' + student["班別"] + '</td><td>' + student["學號"] + '</td><td class="student-name">' + student["學生姓名"] + '</td>';
+
+                dates.forEach((date, dIdx) => {
+                    const td = document.createElement("td");
+                    const key = sIdx + "_" + dIdx;
+                    const statusIdx = draftData[key] || 0;
+                    const savedStatusIdx = savedData[key] || 0;
+                    const isLocked = lockedDates[dIdx];
+                    const isDirty = statusIdx !== savedStatusIdx;
+
+                    td.className = "status-cell " + (isLocked ? "cell-locked" : "cell-unlocked") + (isDirty ? " cell-dirty" : "") + " " + statusCycle[statusIdx].class;
+                    td.textContent = statusCycle[statusIdx].text;
+
+                    td.onclick = () => {
+                        if (lockedDates[dIdx]) {
+                            showToast("🔒 " + date + " 已鎖定，請先點擊上方日期解鎖");
+                            return;
+                        }
+                        const nextIdx = (statusIdx + 1) % statusCycle.length;
+                        if (nextIdx === 0) {
+                            delete draftData[key];
+                        } else {
+                            draftData[key] = nextIdx;
+                        }
+                        renderTable();
+                    };
+                    tr.appendChild(td);
+                });
+
+                const phoneTd = document.createElement("td");
+                phoneTd.className = "phone-cell";
+                if (student["家長電話"]) {
+                    const a = document.createElement("a");
+                    a.href = "tel:" + student["家長電話"];
+                    a.textContent = student["家長電話"];
+                    phoneTd.appendChild(a);
+                }
+                tr.appendChild(phoneTd);
+
+                tbody.appendChild(tr);
+            });
+
+            updateSaveUI();
+        }
+
+        function toggleDateLock(dIdx) {
+            if (!lockedDates[dIdx] && hasUnsavedChanges) {
+                showToast("⚠️ 尚有未儲存紀錄，請先按「💾 儲存 / SAVE」");
+                return;
+            }
+            lockedDates[dIdx] = !lockedDates[dIdx];
+            saveLocalCache();
+            renderTable();
+            if (lockedDates[dIdx]) {
+                showToast("🔒 " + dates[dIdx] + " 已鎖定");
+            } else {
+                showToast("🔓 " + dates[dIdx] + " 已解鎖，點名後請按「💾 儲存 / SAVE」");
+            }
+        }
+
+        function lockAllDates() {
+            if (hasUnsavedChanges) {
+                showToast("⚠️ 尚有未儲存紀錄，請先按「💾 儲存 / SAVE」");
+                return;
+            }
+            lockedDates = dates.map(() => true);
+            saveLocalCache();
+            renderTable();
+            showToast("🔒 已將所有日期全部鎖定");
+        }
+
+        function exportCSV() {
+            if (hasUnsavedChanges) {
+                if (!confirm("目前尚有未儲存的點名更改，匯出將只包含「已儲存」的紀錄。是否繼續？")) {
+                    return;
+                }
+            }
+            const newline = String.fromCharCode(10);
+            let csv = "\uFEFF班別,學號,學生姓名," + dates.join(",") + ",家長電話" + newline;
+            students.forEach((student, sIdx) => {
+                const row = [student["班別"], student["學號"], student["學生姓名"]];
+                dates.forEach((_, dIdx) => {
+                    const statusIdx = savedData[sIdx + "_" + dIdx] || 0;
+                    row.push(statusCycle[statusIdx].text);
+                });
+                row.push(student["家長電話"] || "");
+                csv += row.join(",") + newline;
+            });
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "女排點名紀錄_9至11月.csv";
+            link.click();
+            showToast("📥 已匯出 Excel (CSV) 備份檔");
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+                fetchLatestFromCloud(false);
+            }
+        });
+
+        renderTable();
+        fetchLatestFromCloud(false);
+        startRealtimeStream();
+    </script>
+</body>
+</html>
