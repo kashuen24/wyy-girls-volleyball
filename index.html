@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>女排點名系統（跨設備雲端同步版）</title>
+    <title>女排點名系統（9–12月跨設備雲端同步版）</title>
     <style>
         :root {
             --primary: #4A90E2;
@@ -39,6 +39,29 @@
             gap: 8px;
             margin-bottom: 8px;
             flex-wrap: wrap;
+        }
+        .filter-bar {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+        .filter-btn {
+            border: 1px solid #cbd5e1;
+            background: white;
+            color: #334155;
+            padding: 5px 12px;
+            border-radius: 16px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .filter-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
         }
         .btn {
             border: none;
@@ -273,6 +296,12 @@
         <button class="btn btn-export" onclick="exportCSV()">📥 匯出 Excel</button>
     </div>
 
+    <div class="filter-bar">
+        <button id="filterAllBtn" class="filter-btn active" onclick="setMonthFilter('all')">📋 全部 (9–12月)</button>
+        <button id="filter12Btn" class="filter-btn" onclick="setMonthFilter('12')">📅 只看 12 月</button>
+        <button id="filter9to11Btn" class="filter-btn" onclick="setMonthFilter('9-11')">🗂️ 9–11 月</button>
+    </div>
+
     <div id="saveStatusBar" class="save-status-bar">
         ⏳ 正在連線至雲端讀取最新點名紀錄...
     </div>
@@ -310,7 +339,7 @@
     <div id="toast"></div>
 
     <script>
-        // ★ 請將你的 Firebase Realtime Database 網址貼在下方雙引號內（與女籃共用同一個網址即可，資料會自動分開儲存）
+        // ★ 請將你的 Firebase Realtime Database 網址貼在下方雙引號內（保留與原本相同的網址，9-11月舊紀錄會自動完整載入）
         const FIREBASE_DB_URL = "https://wyy-girls-volleyball-default-rtdb.firebaseio.com/";
 
         const students = [
@@ -352,7 +381,7 @@
             {"班別": "6D", "學號": "23", "學生姓名": "葉楚妍", "家長電話": "51478529"}
         ];
 
-        const dates = ["09-14", "09-21", "10-05", "10-12", "10-21", "10-26", "11-16", "11-23", "11-30"];
+        const dates = ["09-14", "09-21", "10-05", "10-12", "10-21", "10-26", "11-16", "11-23", "11-30", "12-07", "12-14"];
 
         const statusCycle = [
             { text: "", class: "" },
@@ -376,6 +405,7 @@
         let hasUnsavedChanges = false;
         let lastSavedTime = "";
         let eventSource = null;
+        let monthFilter = "all";
 
         try {
             const rawData = localStorage.getItem(STORAGE_KEY_DATA);
@@ -384,12 +414,27 @@
                 draftData = JSON.parse(rawData);
             }
             const savedLocks = JSON.parse(localStorage.getItem(STORAGE_KEY_LOCKS) || "null");
-            if (Array.isArray(savedLocks) && savedLocks.length === dates.length) {
-                lockedDates = savedLocks;
+            if (Array.isArray(savedLocks)) {
+                lockedDates = dates.map((_, idx) => (idx < savedLocks.length ? Boolean(savedLocks[idx]) : true));
             }
             lastSavedTime = localStorage.getItem(STORAGE_KEY_LAST_SAVED) || "";
         } catch (e) {
             console.warn("Storage unavailable:", e);
+        }
+
+        function setMonthFilter(mode) {
+            monthFilter = mode;
+            document.getElementById("filterAllBtn").classList.toggle("active", mode === "all");
+            document.getElementById("filter12Btn").classList.toggle("active", mode === "12");
+            document.getElementById("filter9to11Btn").classList.toggle("active", mode === "9-11");
+            renderTable();
+        }
+
+        function isDateVisible(dateStr) {
+            const isDec = dateStr.startsWith("12-");
+            if (monthFilter === "12") return isDec;
+            if (monthFilter === "9-11") return !isDec;
+            return true;
         }
 
         function getCloudBaseUrl() {
@@ -667,6 +712,7 @@
             headerRow.innerHTML = '<th>班別</th><th>學號</th><th class="student-name">姓名</th>';
 
             dates.forEach((date, dIdx) => {
+                if (!isDateVisible(date)) return;
                 const th = document.createElement("th");
                 const isLocked = lockedDates[dIdx];
                 th.className = "date-header " + (isLocked ? "locked" : "unlocked");
@@ -687,6 +733,7 @@
                 tr.innerHTML = '<td>' + student["班別"] + '</td><td>' + student["學號"] + '</td><td class="student-name">' + student["學生姓名"] + '</td>';
 
                 dates.forEach((date, dIdx) => {
+                    if (!isDateVisible(date)) return;
                     const td = document.createElement("td");
                     const key = sIdx + "_" + dIdx;
                     const statusIdx = draftData[key] || 0;
@@ -775,7 +822,7 @@
             const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
             const link = document.createElement("a");
             link.href = URL.createObjectURL(blob);
-            link.download = "女排點名紀錄_9至11月.csv";
+            link.download = "女排點名紀錄_9至12月.csv";
             link.click();
             showToast("📥 已匯出 Excel (CSV) 備份檔");
         }
